@@ -10,13 +10,9 @@ static bool outdated = true;  // Zeitzone wurde geaendert
 void Clock::setup() {
   // SNTP merkt sich nur die Zeiger, der Text muss also bestehen bleiben.
   static char server[65];
-  static char tz[40];
+  static char tz[MAX_TIMEZONE + 1];
   strlcpy(server, Config::ntpServer.c_str(), sizeof(server));
-  if (Config::autoTimezone) {
-    strlcpy(tz, TZ_CENTRAL_EUROPE, sizeof(tz));
-  } else {
-    fixedTimezone(Config::timezone, tz, sizeof(tz));
-  }
+  strlcpy(tz, Config::timezone.c_str(), sizeof(tz));
   outdated = true;
   configTime(tz, server, "pool.ntp.org", "time.cloudflare.com");
 }

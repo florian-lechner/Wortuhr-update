@@ -12,8 +12,7 @@ namespace Config {
   extern int animation;        // siehe Animation in animation.h
   extern bool ledCheck;
 
-  extern bool autoTimezone;    // Mitteleuropa inkl. Sommer-/Winterzeit
-  extern int timezone;         // Sekunden, nur wenn autoTimezone aus ist
+  extern String timezone;      // Regel inkl. Sommerzeit, siehe timezone.h
   extern String ntpServer;
 
   extern bool nightActive;

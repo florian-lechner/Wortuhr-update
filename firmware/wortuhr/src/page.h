@@ -55,8 +55,8 @@ progress{width:100%;margin-top:12px}
 <form data-save><h2>Zeit</h2>
 <label for="minuteMode">Minuten</label><select id="minuteMode" data-type="number"><option value="0">Runden (:53–:57 = fünf vor)</option><option value="1">Abrunden (:55–:59 = fünf vor)</option></select>
 <div id="wording"><label for="threeQuarter">Viertelstunden</label><select id="threeQuarter" data-type="bool"><option value="0">viertel nach / viertel vor</option><option value="1">viertel / dreiviertel</option></select></div>
-<label class="check"><input id="tzAuto" type="checkbox">Mitteleuropa, Sommerzeit automatisch</label>
-<div id="tzRow"><label for="tz">Feste Zeitzone (ohne Sommerzeit)</label><select id="tz" data-type="number"></select></div>
+<label for="tz">Zeitzone</label><select id="tz"><option value="CET-1CEST,M3.5.0,M10.5.0/3">Deutschland, Schweiz, Österreich</option><option value="GMT0BST,M3.5.0/1,M10.5.0">Großbritannien, Irland</option><option value="EST5EDT,M3.2.0,M11.1.0">New York (US-Ostküste)</option><optgroup id="tzFixed" label="Fest, ohne Sommerzeit"></optgroup></select>
+<p class="hint">Die Sommerzeit stellt die Uhr selbst um.</p>
 <label for="ntp">Zeitserver</label><input id="ntp" maxlength="64" autocapitalize="none" spellcheck="false">
 <button>Speichern</button></form>
 
@@ -100,8 +100,8 @@ var $=function(i){return document.getElementById(i)},cfg={},timer;
 function msg(t,stay){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(timer);if(!stay)timer=setTimeout(function(){$('msg').hidden=true},4000)}
 function hm(m){return('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
 function mins(t){var p=t.split(':');return p[0]*60+ +p[1]}
-function view(){$('bval').textContent=$('brightness').value+' %';$('nval').textContent=+$('nightBrightness').value?$('nightBrightness').value+' %':'aus';$('tzRow').hidden=$('tzAuto').checked;$('animationRow').hidden=!$('animated').checked}
-for(var i=-12;i<=14;i++)$('tz').add(new Option('UTC'+(i<0?i:'+'+i),i*3600));
+function view(){$('bval').textContent=$('brightness').value+' %';$('nval').textContent=+$('nightBrightness').value?$('nightBrightness').value+' %':'aus';$('animationRow').hidden=!$('animated').checked}
+for(var i=-12;i<=14;i++)$('tzFixed').append(new Option('UTC'+(i<0?i:'+'+i),'UTC'+(i<0?'+':'-')+Math.abs(i)+':00'));
 function send(method,path,body){return fetch(path,{method:method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():r.text().then(function(t){throw Error(t)})})}
 function read(e){if(e.type=='checkbox')return e.checked;if(e.type=='time')return mins(e.value);
 if(e.type=='number'||e.type=='range'||e.dataset.type=='number')return +e.value;return e.dataset.type=='bool'?e.value=='1':e.value}
@@ -114,7 +114,7 @@ document.querySelectorAll('form[data-save] [id],#name').forEach(function(e){if(e
 $('wording').hidden=!c.hasThreeQuarter;$('url').textContent='http://'+c.host+'.local';
 $('sub').textContent=c.host+(c.now==null?', wartet auf die Uhrzeit':', '+hm(c.now)+' Uhr');
 $('ver').textContent=c.version;$('safe').hidden=!c.safeMode;$('onlineRow').hidden=!c.updateUrl;$('state').textContent='Letzter Start: '+c.lastStart+'. Läuft seit '+since(c.uptime)+'. Abstürze seit dem Einschalten: '+c.crashes+'. Freier Speicher: '+kb(c.heap)+', niedrigster Wert '+kb(c.lowestHeap)+'.';$('wifi').textContent='IP-Adresse '+c.ip+', Signal '+c.rssi+' dBm';view()})}
-$('brightness').oninput=$('nightBrightness').oninput=$('tzAuto').onchange=$('animated').onchange=view;
+$('brightness').oninput=$('nightBrightness').oninput=$('animated').onchange=view;
 document.querySelectorAll('form[data-save]').forEach(function(f){f.onsubmit=function(e){e.preventDefault();if(f.dataset.confirm&&!confirm(f.dataset.confirm))return;
 var b=f.querySelector('button:not([type])'),d={};f.querySelectorAll('input,select').forEach(function(x){d[x.id]=read(x)});b.disabled=true;
 send('PUT','/api/config',d).then(function(){msg('Gespeichert');if(d.language&&d.language!=cfg.language)return load()}).catch(function(e){msg('Nicht gespeichert: '+e.message)}).then(function(){b.disabled=false})}});

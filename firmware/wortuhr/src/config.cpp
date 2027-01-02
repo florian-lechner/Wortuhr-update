@@ -3,14 +3,16 @@
 #include "json_writer.h"
 #include "layout.h"
 #include "special.h"
+#include "store.h"
+#include "timezone.h"
 
 #include <ArduinoJson.h>
 #include <FS.h>
+#include <memory>
 
-// SPIFFS und Dateiname bleiben wie in der bisherigen Firmware, damit
-// Farben und Einstellungen beim Update erhalten bleiben.
+// Hier lagen die Einstellungen bis Version 2026.12.25.2. Die Dateien werden nur noch gelesen,
+// solange in store.h nichts gespeichert ist, damit beim Update alles erhalten bleibt.
 static const char* const PATH = "/wordclock_config.json";
-// Wird zuerst geschrieben: Ein Stromausfall beim Speichern kostet keine Einstellungen.
 static const char* const NEW_PATH = "/wordclock_config.new";
 
 namespace Config {
@@ -22,8 +24,7 @@ namespace Config {
   int animation = ANIMATION_FADE;
   bool ledCheck = false;
 
-  bool autoTimezone = true;
-  int timezone = 3600;
+  String timezone = TZ_CENTRAL_EUROPE;
   String ntpServer = "de.pool.ntp.org";
 
   bool nightActive = false;
@@ -67,10 +68,16 @@ static bool read(const char* path, JsonDocument& doc) {
   return !error;
 }
 
+static bool readStore(JsonDocument& doc) {
+  std::unique_ptr<char[]> text(new (std::nothrow) char[Store::MAX_SIZE]);
+  if (!text || !Store::load(text.get())) return false;
+  return !deserializeJson(doc, static_cast<const char*>(text.get()));
+}
+
 void Config::load() {
   DynamicJsonDocument doc(2048);
   // Ist die neue Datei vollstaendig, wurde sie nur nicht mehr umbenannt.
-  if (!read(NEW_PATH, doc) && !read(PATH, doc)) {
+  if (!readStore(doc) && !read(NEW_PATH, doc) && !read(PATH, doc)) {
     Serial.println(F("Keine lesbare Konfiguration, nutze Standardwerte."));
     return;
   }
@@ -83,12 +90,21 @@ void Config::load() {
   animated = doc["animated"] | animated;
   ledCheck = doc["healthcheck"] | ledCheck;
 
-  autoTimezone = doc["tz_auto"] | autoTimezone;
-  timezone = doc["timezone"] | timezone;
-  // Die alte Firmware speicherte "Automatik aus", ignorierte es aber beim Neustart. Ohne diese
-  // Korrektur bliebe die Uhr auf der letzten festen Zeitzone und verpasste die Zeitumstellung.
-  const bool fromOldFirmware = !doc.containsKey("minute_mode");
-  if (fromOldFirmware && (timezone == 3600 || timezone == 7200)) autoTimezone = true;
+  if (isTimezone(doc["tz"])) {
+    timezone = doc["tz"].as<const char*>();
+  } else {
+    bool automatic = doc["tz_auto"] | true;
+    const int seconds = doc["timezone"] | 3600;
+    // Die alte Firmware speicherte "Automatik aus", ignorierte es aber beim Neustart. Ohne diese
+    // Korrektur bliebe die Uhr auf der letzten festen Zeitzone und verpasste die Zeitumstellung.
+    const bool fromOldFirmware = !doc.containsKey("minute_mode");
+    if (fromOldFirmware && (seconds == 3600 || seconds == 7200)) automatic = true;
+    if (!automatic) {
+      char rule[MAX_TIMEZONE + 1];
+      fixedTimezone(seconds, rule, sizeof(rule));
+      timezone = rule;
+    }
+  }
   ntpServer = doc["ntp"] | ntpServer.c_str();
 
   nightActive = doc["dnd_active"] | nightActive;
@@ -108,23 +124,29 @@ void Config::load() {
   Special::read(doc);
 }
 
-static bool readable(const char* path) {
-  DynamicJsonDocument doc(2048);
-  return read(path, doc);
-}
+// Nimmt die Ausgabe von JsonWriter auf.
+class TextBuffer : public Print {
+ public:
+  explicit TextBuffer(char* text) : text(text) {}
+  size_t length = 0;
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t* data, size_t size) override {
+    if (length + size >= Store::MAX_SIZE) return 0;
+    memcpy(text + length, data, size);
+    length += size;
+    return size;
+  }
 
-// Nach einem Absturz der alten Firmware kann dieselbe Datei mehrfach vorhanden sein.
-static void removeAll(const char* path) {
-  for (int i = 0; i < 5 && SPIFFS.remove(path); i++) {}
-}
+ private:
+  char* text;
+};
 
-static bool writeNew() {
-  using namespace Config;
-  removeAll(NEW_PATH);
-  File file = SPIFFS.open(NEW_PATH, "w");
-  if (!file) return false;
+bool Config::save() {
+  std::unique_ptr<char[]> text(new (std::nothrow) char[Store::MAX_SIZE]);
+  if (!text) return Store::save(nullptr, 0);
+  TextBuffer out(text.get());
 
-  JsonWriter json(file);
+  JsonWriter json(out);
   json.beginObject();
   json.add("color_fg_r", foreground.r);
   json.add("color_fg_g", foreground.g);
@@ -137,8 +159,7 @@ static bool writeNew() {
   json.add("animation", animation);
   json.add("animated", animated);
   json.add("healthcheck", ledCheck);
-  json.add("tz_auto", autoTimezone);
-  json.add("timezone", Config::timezone);
+  json.add("tz", Config::timezone);
   json.add("ntp", ntpServer);
   json.add("dnd_active", nightActive);
   json.add("dnd_start_hour", nightStart / 60);
@@ -154,18 +175,5 @@ static bool writeNew() {
   json.add("three_quarter", threeQuarter);
   Special::write(json);
   json.endObject();
-  const bool ok = json.finish();
-  file.close();
-  return ok && readable(NEW_PATH);
-}
-
-bool Config::save() {
-  // Ein beschaedigtes Dateisystem kann einzelne Versuche verderben, der naechste nutzt andere Stellen.
-  for (int attempt = 0; attempt < 3; attempt++) {
-    if (!writeNew()) continue;
-    removeAll(PATH);
-    if (SPIFFS.rename(NEW_PATH, PATH) && readable(PATH)) return true;
-    if (readable(NEW_PATH)) return true;  // load() liest sie zuerst
-  }
-  return false;
+  return Store::save(text.get(), json.finish() ? out.length : 0);
 }

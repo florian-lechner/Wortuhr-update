@@ -32,6 +32,11 @@ Beides steht auf der Einstellungsseite unter „Aufbau der Uhr“ und bleibt nac
   `firmware/wortuhr/src/layout.cpp`.
 - **LED-Platte:** um 180° gedreht oder links und rechts vertauscht.
 
+## Zeitzonen
+
+Die Auswahl steht in `firmware/wortuhr/src/page.h`. Gespeichert wird die Regel samt Sommerzeit, eine weitere
+Zeitzone ist daher nur eine zusätzliche `<option>`. Die Regeln stehen in `TZ.h` des ESP8266-Board-Pakets.
+
 ## Selbst bauen
 
 Benötigt werden die Arduino IDE oder `arduino-cli`, das Board-Paket `esp8266` 3.0.2 und die Bibliotheken

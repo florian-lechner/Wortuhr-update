@@ -8,6 +8,8 @@
 #include "layout.h"
 #include "network.h"
 #include "special.h"
+#include "store.h"
+#include "timezone.h"
 #include "page.h"  // nach special.h
 #include "../hardware.h"
 
@@ -83,6 +85,7 @@ static void getConfig() {
     json.add("crashes", Diagnose::crashes());
     json.add("safeMode", Diagnose::safeMode());
     json.add("uptime", uint32_t(micros64() / 1000000));
+    json.add("flashSize", uint32_t(ESP.getFlashChipRealSize()));
     json.add("heap", ESP.getFreeHeap());
     json.add("lowestHeap", Diagnose::lowestHeap());
     json.add("host", Network::hostname());
@@ -114,7 +117,6 @@ static void getConfig() {
     json.add("animated", Config::animated);
     json.add("animation", Config::animation);
     json.add("ledCheck", Config::ledCheck);
-    json.add("tzAuto", Config::autoTimezone);
     json.add("tz", Config::timezone);
     json.add("ntp", Config::ntpServer);
     json.add("night", Config::nightActive);
@@ -154,9 +156,9 @@ static void putConfig() {
   Config::nightBrightness = constrain(doc["nightBrightness"] | int(Config::nightBrightness * 100 + 0.5), 0, 100) / 100.0f;
   Special::read(doc);
 
-  if (doc.containsKey("tzAuto")) {
-    Config::autoTimezone = doc["tzAuto"] | Config::autoTimezone;
-    Config::timezone = constrain(doc["tz"] | Config::timezone, -12 * 3600, 14 * 3600);
+  if (doc.containsKey("tz")) {
+    const char* rule = doc["tz"];
+    if (isTimezone(rule)) Config::timezone = rule;
     String ntp = doc["ntp"] | "";
     ntp.trim();
     if (ntp.length() && ntp.length() <= 64) Config::ntpServer = ntp;
@@ -168,7 +170,7 @@ static void putConfig() {
   if (Config::save()) {
     server.send(200, F("application/json"), F("{}"));
   } else {
-    server.send(500, F("text/plain"), F("Speichern fehlgeschlagen"));
+    server.send(500, F("text/plain"), Store::error());
   }
 }
 
@@ -190,7 +192,7 @@ static void putName() {
   }
   Config::name = name;
   if (!Config::save()) {
-    server.send(500, F("text/plain"), F("Speichern fehlgeschlagen"));
+    server.send(500, F("text/plain"), Store::error());
     return;
   }
   server.send(200, F("application/json"), "{\"name\":\"" + name + "\"}");
