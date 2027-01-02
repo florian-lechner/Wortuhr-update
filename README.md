@@ -52,6 +52,10 @@ Flash Size „4MB (FS:2MB)“. Die Flash-Einteilung nicht ändern, sonst gehen d
 Über `src/special.h` lassen sich Sonderversionen einzelner Uhren anschließen. Sie haben eine eigene Kennung, damit
 Uhr und Update nicht verwechselt werden.
 
+## Bekannte Fehler
+
+[docs/fehler.md](docs/fehler.md) beschreibt bisherige Fehler, ihre Ursachen und wie man eine Uhr untersucht.
+
 ## Herkunft und Lizenz
 
 Basiert auf
